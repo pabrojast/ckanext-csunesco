@@ -4,8 +4,13 @@
 {#
   CS admin approval panel (increment 5, part A).
 
-  Four tabs -- Project requests (sysadmin / initiative admin), Join requests,
-  Content to review, Data to review (sysadmin / initiative admin).
+  Three tabs -- Content to review, Data to review and Pages to review (the last
+  two for a sysadmin / initiative admin). Project, join and manager-account
+  requests are decided in Colab, which the header links for reviewers.
+
+  A sysadmin or initiative admin decides the queues, so they come first and
+  "Your projects" follows; anyone else gets "Your projects" first, because for
+  a project manager it is the point of the page.
   Progressive enhancement: WITHOUT JS every panel is visible (accessible
   fallback); WITH JS only the active tab shows and `aria-current`/`aria-selected`
   track it. The active tab is restored from the URL fragment after a PRG so a
@@ -15,8 +20,8 @@
   is a POST form with a CSRF token + a confirm prompt.
 
   Vars: my_projects (list), admin_initiatives (list of group names),
-        is_sysadmin, can_review_projects, can_review_data (bools),
-        project_requests, join_requests, content_requests, data_requests
+        is_sysadmin, can_review_data, can_review_pages (bools),
+        content_requests, content_moderated, data_requests, page_requests
         (lists), counts (dict), data_connected (approved sources, each with a
         live `probe` when the view had budget to check it).
 #}
@@ -40,51 +45,25 @@
         {{ h.csunesco_icon('check', 14) }} {{ _("Nothing waiting — all clear") }}
       </span>
     {% endif %}
+    {#
+      Project, join and manager-account requests moved to Colab. The link sits
+      on the title row because it is where the rest of a reviewer's queue is.
+    #}
+    {% if h.csunesco_is_reviewer() %}
+      <div class="cs-wb-actions">
+        <a class="cs-btn cs-btn-secondary cs-btn-sm" href="{{ h.url_for('colab.show_admin', tab='joins') }}">{{ _('Review users and projects in Colab') }}</a>
+      </div>
+    {% endif %}
     <p class="cs-wb-sub">{{ _("Review and decide on the items awaiting your approval.") }}</p>
   </header>
 
-  {% if is_sysadmin or admin_initiatives %}
-    <section class="cs-card cs-management-center" aria-labelledby="cs-management-title">
-      <h2 id="cs-management-title" class="cs-form-heading">{{ _("Portal management") }}</h2>
-      <p class="cs-muted">{{ _("Manage project details, page design, images and content in the Citizen Science app. Use this portal to review requests, manage institutional permissions and approve public content.") }}</p>
-      <div class="cs-management-links">
-        {% if is_sysadmin %}
-          <a class="cs-btn cs-btn-secondary" href="{{ h.csunesco_editor_link('csunesco.site_page_edit') }}">{{ _("Edit landing page") }}</a>
-        {% endif %}
-        {% for initiative in h.csunesco_initiatives() %}
-          {% if is_sysadmin or initiative.name in admin_initiatives %}
-            <a class="cs-btn cs-btn-secondary" href="{{ h.csunesco_editor_link('csunesco.initiative_page_edit', name=initiative.name) }}">
-              {{ _("Edit %(title)s page", title=_(initiative.title)) }}
-            </a>
-          {% endif %}
-        {% endfor %}
-      </div>
-      {% if managed_projects %}
-        <h3 class="cs-admin-subtitle">{{ _("Projects in your management scope") }}</h3>
-        <ul class="cs-management-projects">
-          {% for project in managed_projects %}
-            <li>
-              <span><strong>{{ project.title }}</strong>{% if project.status != 'approved' %} · {{ project.status }}{% endif %}</span>
-              <span class="cs-management-project-actions">
-                {% if h.csunesco_app_editorial() %}
-                  <a class="cs-link" href="{{ h.csunesco_editor_link('csunesco.project_edit', slug=project.slug) }}">{{ _("Manage in the app") }}</a>
-                {% else %}
-                <a class="cs-link" href="{{ h.csunesco_editor_link('csunesco.project_edit', slug=project.slug) }}">{{ _("Edit details") }}</a>
-                {% if project.status == 'approved' %}
-                  <a class="cs-link" href="{{ h.csunesco_editor_link('csunesco.project_page_edit', slug=project.slug) }}">{{ _("Edit sections") }}</a>
-                  <a class="cs-link" href="{{ h.csunesco_editor_link('csunesco.content_new', slug=project.slug) }}">{{ _("Add content") }}</a>
-                {% endif %}
-                {% endif %}
-              </span>
-            </li>
-          {% endfor %}
-        </ul>
-      {% endif %}
-    </section>
-  {% endif %}
+  {# The people who decide the queues; not `h.csunesco_is_reviewer()`, which
+     is also true for a project manager who can only watch their own rows. #}
+  {% set queues_first = is_sysadmin or admin_initiatives %}
 
   {#
-    "Your projects" -- not a review queue, so it sits ABOVE the tabs.
+    "Your projects" -- not a review queue. Captured here and placed further
+    down by audience: under the queues when they come first, above otherwise.
 
     This panel is the only page a manager can always reach, which makes it the
     right home for the one question the rest of the UI could not answer: the
@@ -93,6 +72,7 @@
     the title and search for it. Pending and rejected projects are listed too --
     that is exactly when there is no other way in.
   #}
+  {% set your_projects %}
   {% if my_projects or admin_initiatives or is_sysadmin %}
     <section class="cs-section" aria-labelledby="cs-mine-title">
       <h2 id="cs-mine-title" class="cs-wb-palette-title">{{ _("Your projects") }}</h2>
@@ -133,7 +113,9 @@
                   {% endif %}
                 </p>
               {% endif %}
-              <p class="cs-wb-card-actions">
+              {# A <div>, not a <p>: the forms below would close a paragraph
+                 early and leave each button on a row of its own. #}
+              <div class="cs-wb-card-actions">
                 {% if project.status == 'approved' and not h.csunesco_app_editorial() %}
                   <a class="cs-btn cs-btn-secondary cs-btn-sm"
                      href="{{ h.csunesco_editor_link('csunesco.project_page_edit', slug=project.slug) }}">
@@ -183,7 +165,7 @@
                     <button type="submit" class="cs-btn cs-btn-primary cs-btn-sm">{{ _("Restore") }}</button>
                   </form>
                 {% endif %}
-              </p>
+              </div>
             </li>
           {% endfor %}
         </ul>
@@ -218,12 +200,10 @@
       {% endif %}
     </section>
   {% endif %}
+  {% endset %}
 
-  {# ---- Manager accounts awaiting a decision (sysadmin-only; spec: "the
-        IHP Admin approves or declines the user account"). A standalone band
-        rather than a tab: the queue is usually empty and must be impossible
-        to miss when it is not. #}
-  {% if h.csunesco_is_reviewer() %}<p><a class="cs-btn cs-btn-primary" href="{{ h.url_for('colab.show_admin', tab='joins') }}">{{ _('Review users and projects in Colab') }}</a></p>{% endif %}
+  {% if not queues_first %}{{ your_projects }}{% endif %}
+
   <section class="cs-admin" aria-labelledby="cs-admin-title">
     <div class="cs-tabs" role="tablist" aria-label="{{ _('Pending items') }}">
       <button type="button" class="cs-tab" role="tab" id="cs-tabbtn-content"
@@ -335,7 +315,7 @@
         </div>
         {% if can_bulk %}
           <button type="submit" form="cs-bulk-content-form"
-                  class="cs-btn cs-btn-primary cs-btn-sm">
+                  class="cs-btn cs-btn-primary cs-btn-sm cs-admin-bulk">
             {{ _("Approve selected") }}
           </button>
         {% endif %}
@@ -527,7 +507,7 @@
             </table>
           </div>
           <button type="submit" form="cs-bulk-data-form"
-                  class="cs-btn cs-btn-primary cs-btn-sm">
+                  class="cs-btn cs-btn-primary cs-btn-sm cs-admin-bulk">
             {{ _("Approve selected") }}
           </button>
         {% else %}
@@ -644,7 +624,7 @@
                         </span>
                       {% endfor %}
                     </td>
-                    <td data-label="{{ _('Decision') }}">
+                    <td data-label="{{ _('Decision') }}" class="cs-admin-actions">
                       {# New tab: reviewing means reading the page, and coming
                          back must not cost the reasons typed into other rows. #}
                       <a class="cs-btn cs-btn-secondary cs-btn-sm"
@@ -689,6 +669,8 @@
       </div>
     {% endif %}
   </section>
+
+  {% if queues_first %}{{ your_projects }}{% endif %}
 {% endblock %}
 
 {% block scripts %}

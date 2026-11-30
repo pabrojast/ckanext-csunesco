@@ -1327,6 +1327,10 @@
   align-items: center;
 }
 
+/* The reason field gives way, never the button: a squeezed button lets its
+   label run past its own edge. */
+.cs-reject-form > .cs-btn { flex-shrink: 0; }
+
 .cs-reject-reason {
   padding: 0.5rem;
   border: 1px solid #cfd8e3;
@@ -1384,6 +1388,9 @@
   .cs-reject-reason {
     max-width: none;
     width: 100%;
+    /* Without this a text input never shrinks below its intrinsic width, and
+       the button beside it was pushed out of the card and clipped. */
+    min-width: 0;
     box-sizing: border-box;
   }
 }
@@ -1528,32 +1535,6 @@
   margin-top: calc(var(--space-unit) * 1.5);
 }
 
-.cs-management-links,
-.cs-management-project-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem 1rem;
-}
-
-.cs-management-links {
-  margin: var(--space-unit) 0;
-}
-
-.cs-management-projects {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid #e2e8f0;
-}
-
-.cs-management-projects li {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-unit);
-  padding: 0.8rem 0;
-  border-bottom: 1px solid #e2e8f0;
-}
-
 .cs-review-step + .cs-review-step {
   margin-top: calc(var(--space-unit) * 1.5);
   padding-top: var(--space-unit);
@@ -1565,12 +1546,6 @@
   max-height: 220px;
   object-fit: contain;
   background: #f8fafc;
-}
-
-@media (max-width: 640px) {
-  .cs-management-projects li {
-    flex-direction: column;
-  }
 }
 
 .cs-media-list {
@@ -3478,7 +3453,16 @@
   gap: 0.35rem;
 }
 
-.cs-wb-card-actions { margin: auto 0 0; }
+/* One wrapping row pinned to the card's bottom edge, so the buttons of a row
+   of cards line up whatever the title or the rejection reason takes. */
+.cs-wb-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: auto 0 0;
+  padding-top: 0.25rem;
+}
 
 .cs-mine-scope { color: var(--wb-ink-muted); font-size: 0.9rem; }
 .cs-mine-scope .cs-icon { vertical-align: -0.25em; }
@@ -3584,6 +3568,25 @@
 
 @media (min-width: 641px) {
   .cs-admin .cs-admin-table tbody tr:hover td { background: var(--wb-well); }
+}
+
+/* When "Your projects" comes first the tabs must not sit on its cards. */
+.cs-section + .cs-admin { margin-top: calc(var(--space-unit) * 2); }
+
+.cs-admin .cs-admin-bulk { margin-top: 0.75rem; }
+.cs-admin .cs-tabpanel > .cs-hint { margin: 0 0 0.75rem; }
+.cs-admin .cs-tabpanel > .cs-wb-palette-title { margin-top: 1.75rem; }
+
+/* The organization picker sits in a row of 44px controls. */
+.cs-admin .cs-org-select {
+  min-height: 44px;
+  max-width: 14rem;
+  margin-right: 0.35rem;
+  padding: 0.5rem;
+  border: 1px solid #cfd8e3;
+  border-radius: var(--radius);
+  background: #fff;
+  font-size: 0.9rem;
 }
 
 /* Quiet empty state: a line with the inbox glyph, not a drop-zone. */
