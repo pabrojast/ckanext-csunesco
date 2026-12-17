@@ -3,6 +3,8 @@ import logging
 import json
 import uuid
 
+from ckanext.csunesco.logic import reviewer_mail
+
 import ckan.model as model
 import ckan.plugins.toolkit as tk
 from ckanext.csunesco import db
@@ -12,23 +14,28 @@ log = logging.getLogger(__name__)
 
 
 def record(project, kind='project_review', actor_id=None, note=None):
-    if not tk.config.get('ckanext.csunesco.ofform_callback_token'):
-        return
     model.Session.flush()
+    notice = reviewer_mail.prepare(kind, actor_id or project.created_by, project.id)
+    if not tk.config.get('ckanext.csunesco.ofform_callback_token'):
+        return notice
     # Serializar solicitudes simultáneas sin perder avisos en el JSON privado.
     model.Session.refresh(project, attribute_names=['extras'], with_for_update=True)
     author = model.User.get(actor_id or project.created_by)
     if author is None:
-        return
+        return notice
     extras = dict(db._load_json(project.extras, {}))
     events = list(extras.get(KEY) or [])
-    events.append({'event_id': 'ckan:' + uuid.uuid4().hex, 'kind': kind,
+    event = {'event_id': notice['event_id'] if notice else 'ckan:' + uuid.uuid4().hex, 'kind': kind,
         'project_slug': project.slug, 'project_title': project.title,
         'actor_username': author.name, 'actor_name': getattr(author, 'fullname', None) or author.name,
         'actor_email': getattr(author, 'email', None) or '', 'language': getattr(author, 'language', None) or 'en',
-        'note': (note or '')[:4000]})
+        'note': (note or '')[:4000]}
+    if notice:
+        event['ckan_reviewer_keys'] = notice['ckan_reviewer_keys']
+    events.append(event)
     extras[KEY] = events
     project.extras = json.dumps(extras)
+    return notice
 
 
 def flush(project):

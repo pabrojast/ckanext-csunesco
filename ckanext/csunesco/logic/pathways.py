@@ -347,16 +347,12 @@ def csunesco_pathway_invitation(context, data):
 
 
 def notify_request(row, project):
-    from ckanext.csunesco.logic import approval_events
-    # The existing dispatcher owns localization and delivery receipts.
-    if row.requested_role == 'citizen':
-        approval_events.record(project, 'join_request', row.user_id, row.note)
-        model.Session.commit()
-        approval_events.flush(project)
-    else:
-        approval_events.record(project, 'manager_join_request', row.user_id, row.note)
-        model.Session.commit()
-        approval_events.flush(project)
+    from ckanext.csunesco.logic import approval_events, reviewer_mail
+    kind = 'join_request' if row.requested_role == 'citizen' else 'manager_join_request'
+    notice = approval_events.record(project, kind, row.user_id, row.note)
+    model.Session.commit()
+    reviewer_mail.enqueue(notice)
+    approval_events.flush(project)
 
 
 def get_actions():

@@ -14,6 +14,7 @@ import ckan.model as model
 from ckanext.csunesco import constants as C
 from ckanext.csunesco import db
 from ckanext.csunesco.logic.action import current_user_id
+from ckanext.csunesco.logic import reviewer_mail
 
 
 # Hard cap on the join note. Long enough for a real paragraph of motivation,
@@ -189,14 +190,13 @@ def csunesco_join_request_create(context, data_dict):
             reopened = True
         if note and existing.status == C.MEMBER_STATUS_PENDING:
             existing.note = note
-        if reopened and not on_behalf:
-            from ckanext.csunesco.logic import approval_events
-            approval_events.record(project, 'join_request', user_id, note)
+        if reopened:
+            notice = _join_notice(project, user_id, note, on_behalf)
         if reopened or note:
             existing.source = source
             model.Session.commit()
-        if reopened and not on_behalf:
-            approval_events.flush(project)
+        if reopened:
+            _dispatch_join(project, notice, on_behalf)
         result = db.member_dictize(existing)
         result['already_requested'] = not reopened
         result['reopened'] = reopened
@@ -219,17 +219,28 @@ def csunesco_join_request_create(context, data_dict):
                     else context.get('user')),
         actor_role='citizen_scientist', via=source, note=note)
     model.Session.add(member)
-    if not on_behalf:
-        from ckanext.csunesco.logic import approval_events
-        approval_events.record(project, 'join_request', user_id, note)
+    notice = _join_notice(project, user_id, note, on_behalf)
     model.Session.commit()
-    if not on_behalf:
-        approval_events.flush(project)
+    _dispatch_join(project, notice, on_behalf)
 
     result = db.member_dictize(member)
     result['already_requested'] = False
     result['reopened'] = False
     return result
+
+
+def _join_notice(project, user_id, note, on_behalf):
+    if on_behalf:
+        return reviewer_mail.prepare('join_request', user_id, project.id)
+    from ckanext.csunesco.logic import approval_events
+    return approval_events.record(project, 'join_request', user_id, note)
+
+
+def _dispatch_join(project, notice, on_behalf):
+    reviewer_mail.enqueue(notice)
+    if not on_behalf:
+        from ckanext.csunesco.logic import approval_events
+        approval_events.flush(project)
 
 
 def _resolve_membership_keys(data_dict):

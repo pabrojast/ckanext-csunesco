@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from ckanext.csunesco import constants
 from ckanext.csunesco import constants as C
 from ckanext.csunesco import db
-from ckanext.csunesco.logic import auth
+from ckanext.csunesco.logic import auth, reviewer_mail
 from ckanext.csunesco.logic import schema as cs_schema
 from ckanext.csunesco.logic.action import current_user_id
 
@@ -459,13 +459,15 @@ def csunesco_project_request_create(context, data_dict):
         snapshots.bind_intake_media(project, intake_refs)
     if data.get('editors'):
         _sync_editor_members(project.id, data['editors'], now)
+    notice = None
     if project.status == 'pending':
         from ckanext.csunesco.logic import approval_events
-        approval_events.record(project)
+        notice = approval_events.record(project)
     model.Session.flush()
     result = db.project_dictize(project)
     deliveries.complete(receipt, result)
     model.Session.commit()
+    reviewer_mail.enqueue(notice)
     return result
 
 
@@ -694,8 +696,9 @@ def csunesco_project_resubmit(context, data_dict):
     project.reviewed_at = None
     project.modified = now
     from ckanext.csunesco.logic import approval_events
-    approval_events.record(project)
+    notice = approval_events.record(project)
     model.Session.commit()
+    reviewer_mail.enqueue(notice)
     approval_events.flush(project)
     return db.project_dictize(project)
 

@@ -909,6 +909,8 @@ def _request_manager_access(user_id, data, manager):
     profile.manager_application_origin = 'existing_account'
     profile.responsibilities_accepted_at = datetime.datetime.utcnow()
     model.Session.commit()
+    from ckanext.csunesco.logic import reviewer_mail
+    reviewer_mail.manager_submitted(profile)
     return True
 
 
@@ -1097,6 +1099,9 @@ def verify_citizen(token):
         record_failure('verification', exc)
         return _render_verify('error', next_path=getattr(profile, 'registration_return_path', None), language=getattr(profile, 'language', None))
 
+    if is_manager:
+        from ckanext.csunesco.logic import reviewer_mail
+        reviewer_mail.manager_submitted(profile)
     if str(getattr(profile, 'registration_return_path', '') or '').startswith(('/join-project', '/manager-actions', '/upgrade-account')):
         from ckanext.csunesco.logic.notify import notify_verified
         notify_verified(profile.user_id, profile.registration_return_path)

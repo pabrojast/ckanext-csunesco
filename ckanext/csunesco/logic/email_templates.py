@@ -41,7 +41,7 @@ def _template():
 
 
 def render_notification(*, subject, message, cta_label, cta_url, footer_note,
-                        language=None, brand_name=None, support_label=None):
+                        language=None, brand_name=None, support_label=None, site_url=None):
     """Render a branded HTML alternative using CKAN's current language."""
     lang = (language or tk.h.lang() or 'en').replace('_', '-').lower()
     direction = 'rtl' if lang.split('-')[0] == 'ar' else 'ltr'
@@ -53,5 +53,5 @@ def render_notification(*, subject, message, cta_label, cta_url, footer_note,
         brand_name=brand_name or tk._('Citizen Science'),
         support_label=support_label or tk._('Questions? Reach us at'),
         support_email=support_email(),
-        logo_url=tk.h.url_for_static(LOGO_PATH, qualified=True),
+        logo_url=(site_url + LOGO_PATH if site_url else tk.h.url_for_static(LOGO_PATH, qualified=True)),
     )
