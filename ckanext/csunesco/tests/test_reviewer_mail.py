@@ -39,6 +39,7 @@ def reviewers(monkeypatch):
         def delete(self, key):
             receipts.pop(key, None)
 
+    monkeypatch.setattr(mail.notify, '_recipient_language', lambda uid: 'es' if uid == 'a' else 'ar')
     monkeypatch.setattr(mail, 'connect_to_redis', Redis)
     return rows
 
@@ -58,7 +59,7 @@ def test_unique_reviewer_per_event_localized_and_escaped(reviewers, monkeypatch,
     mail.deliver(notice)
     mail.deliver(notice)
     assert [x[0] for x in sent] == ['a', 'e']
-    assert 'https://portal.test/colab/admin' + link in sent[0][2]
+    assert 'https://portal.test/es/colab/admin' + link in sent[0][2]
     assert 'Revisar solicitud' in sent[0][3] and '&lt;Alex&gt;' in sent[0][3]
     assert 'dir="rtl"' in sent[1][3] and 'A &amp; B' in sent[1][3]
 

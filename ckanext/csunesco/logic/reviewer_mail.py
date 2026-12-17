@@ -12,7 +12,7 @@ from rq import Retry
 
 from ckanext.csunesco import db
 from ckanext.csunesco.logic import email_templates, notify
-from ckanext.csunesco.logic.verification_copy import COPY as BRAND, language_code
+from ckanext.csunesco.logic.verification_copy import COPY as BRAND
 
 log = logging.getLogger(__name__)
 
@@ -128,7 +128,7 @@ def _pending(notice):
 
 
 def _send(admin, notice, applicant, detail):
-    lang = language_code(getattr(admin, 'language', None))
+    lang = notify._recipient_language(admin.id)
     lang = lang if lang in COPY else 'en'
     words, kind = COPY[lang], notice['kind']
     subject = '[IHP-WINS] ' + words[kind]
@@ -140,13 +140,15 @@ def _send(admin, notice, applicant, detail):
     if kind == 'manager_access':
         params['q'] = applicant.name
     base = tk.config['ckan.site_url'].rstrip('/')
+    if lang != 'en':
+        base += '/' + lang
     url = base + '/colab/admin?' + urlencode(params)
     if kind == 'project_review':
         url = base + '/colab/admin/citizen-science/projects/' + str(notice['project_id'])
     html = email_templates.render_notification(
         subject=subject, message=message, cta_label=words['cta'], cta_url=url,
         footer_note=words['footer'], language=lang, brand_name=BRAND[lang]['brand'],
-        support_label=BRAND[lang]['support'], site_url=base)
+        support_label=BRAND[lang]['support'], site_url=tk.config['ckan.site_url'].rstrip('/'))
     return notify.notify_user(admin.id, subject, message + '\n\n' + url, html)
 
 
