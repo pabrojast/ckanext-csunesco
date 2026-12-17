@@ -14,6 +14,15 @@ from ckanext.csunesco.logic.data_access import validate_project_access
 EXTERNAL_INITIATIVE = '__external__'
 
 
+def editor_options(query):
+    """Public editor fields for an already authorized project author."""
+    query = str(query or '').strip()[:100]
+    if len(query) < 2:
+        return []
+    rows = model.User.search(query).filter(model.User.state == 'active').order_by(model.User.name).limit(20).all()
+    return [{'name': user.name, 'fullname': user.fullname or user.name} for user in rows]
+
+
 def validate(data, context, strict=True, project=None, draft=False):
     """Return normalized data and field errors, without writes or uploads."""
     incoming = dict(data)

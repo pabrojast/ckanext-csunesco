@@ -442,9 +442,12 @@ def csunesco_project_request_create(context, data_dict):
         if not applicant and not auth._is_org_editor({'user': creator.name}, project.organization_id):
             raise tk.ValidationError({'manager_approval_required': [tk._('A verified, pending Project Manager application is required.')]})
     if applicant:
-        if organization and organization.id != applicant.org_id:
+        # Applications may store an organization slug rather than its UUID.
+        requested = model.Group.get(applicant.org_id) if applicant.org_id else None
+        requested_id = requested.id if requested else applicant.org_id
+        if organization and organization.id != requested_id:
             raise tk.ValidationError({'organization_id': ['Use the organization from your PM application']})
-        project.organization_id = applicant.org_id
+        project.organization_id = requested_id
         extras['manager_registration_user_id'] = creator_id
         extras['requested_organization_name'] = applicant.org_name_requested
         project.extras = json.dumps(extras)
