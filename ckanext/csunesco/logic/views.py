@@ -397,7 +397,7 @@ def _first_error_step(errors):
     return 1
 
 
-def _organization_choices(eligible_only=False, include_id=None):
+def _organization_choices(eligible_only=False, include_id=None, context=None):
     """CKAN organizations, optionally restricted to the acting user's roles."""
     try:
         from ckanext.csunesco.logic import registration
@@ -405,7 +405,7 @@ def _organization_choices(eligible_only=False, include_id=None):
         if not eligible_only:
             return choices
         from ckanext.csunesco.logic import auth
-        context = _context()
+        context = context or _context()
         if auth._is_sysadmin(context):
             return choices
         allowed = []
@@ -698,12 +698,7 @@ def project_editor_options():
     from flask import jsonify
     from ckanext.csunesco.logic import project_form
     project_form.authorized_context(request.args.get('project_id'))
-    query = str(request.args.get('q') or '').strip()[:100]
-    if len(query) < 2:
-        return jsonify(results=[])
-    rows = model.User.search(query).filter(model.User.state == 'active').order_by(model.User.name).limit(20).all()
-    return jsonify(results=[{'name': user.name, 'fullname': user.fullname or user.name}
-                            for user in rows])
+    return jsonify(results=project_form.editor_options(request.args.get('q')))
 
 
 def project_new():

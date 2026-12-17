@@ -359,7 +359,57 @@ def notify_request(row, project):
         approval_events.flush(project)
 
 
+def _proposal_author(context, data):
+    ctx, user = actor(context, data)
+    require_registered(user)
+    if not auth.can_propose_project(ctx):
+        raise tk.NotAuthorized('A Project Manager application is required')
+    return ctx, user
+
+
+@tk.side_effect_free
+def csunesco_project_request_options(context, data):
+    """Resolve choices for the applicant, never for the service account."""
+    from ckanext.csunesco.logic.registration_profile import pending_manager
+    from ckanext.csunesco.logic.views import _organization_choices
+    ctx, user = _proposal_author(context, data)
+    applicant = pending_manager(user)
+    if applicant:
+        org = model.Group.get(applicant.org_id) if applicant.org_id else None
+        choices = ([dict(id=org.id, name=org.name, title=org.title or org.name)]
+                   if org and org.state == 'active' and org.is_organization else [])
+    else:
+        choices = _organization_choices(eligible_only=True, context=ctx)
+    return {'organizations': choices,
+            'requested_organization': applicant.org_name_requested if applicant else None}
+
+
+@tk.side_effect_free
+def csunesco_project_request_editors(context, data):
+    from ckanext.csunesco.logic import project_form
+    _proposal_author(context, data)
+    return {'results': project_form.editor_options(data.get('q'))}
+
+
+def csunesco_project_request_validate(context, data):
+    """Apply the portal form rules before Toolbox queues a delivery."""
+    from ckanext.csunesco.logic import project_form
+    from ckanext.csunesco.logic.registration_profile import pending_manager
+    ctx, user = _proposal_author(context, data)
+    fields = data.get('proposal')
+    if not isinstance(fields, dict):
+        raise tk.ValidationError({'proposal': ['Expected project fields.']})
+    _, errors = project_form.validate(fields, ctx, strict=True)
+    applicant = pending_manager(user)
+    if applicant and fields.get('organization_id'):
+        requested = model.Group.get(applicant.org_id) if applicant.org_id else None
+        if not requested or requested.id != fields['organization_id']:
+            errors['organization_id'] = [tk._('Use the organization from your PM application')]
+    return {'errors': errors}
+
+
 def get_actions():
     return {fn.__name__: fn for fn in (
+        csunesco_project_request_options, csunesco_project_request_editors, csunesco_project_request_validate,
         csunesco_pathway_options, csunesco_pathway_projects, csunesco_pathway_request,
         csunesco_pathway_requests, csunesco_pathway_decide, csunesco_pathway_invitation)}

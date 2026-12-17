@@ -142,3 +142,54 @@ def test_readonly_helpers_require_proposal_authority(monkeypatch, user, expected
         with pytest.raises(HTTPException) as error:
             project_form.authorized_context()
         assert error.value.code == expected
+
+
+def test_toolbox_preflight_uses_applicant_and_portal_form(monkeypatch, form_context):
+    from ckanext.csunesco.logic import pathways, registration_profile
+    author = SimpleNamespace(id='u1')
+    monkeypatch.setattr(pathways, 'actor', lambda ctx, data: (form_context, author))
+    monkeypatch.setattr(pathways, 'require_registered', lambda user: None)
+    monkeypatch.setattr(pathways.auth, 'can_propose_project', lambda ctx: ctx is form_context)
+    monkeypatch.setattr(registration_profile, 'pending_manager', lambda user: None)
+    monkeypatch.setattr(views, '_organization_choices', lambda eligible_only, context:
+                        [{'name': 'org'}] if eligible_only and context is form_context else [])
+    assert pathways.csunesco_project_request_options({}, {})['organizations'] == [{'name': 'org'}]
+    assert pathways.csunesco_project_request_editors({}, {'q': ' a '}) == {'results': []}
+    monkeypatch.setattr(project_form, 'editor_options', lambda q: [{'name': q}])
+    assert pathways.csunesco_project_request_editors({}, {'q': 'ana'}) == {'results': [{'name': 'ana'}]}
+    result = pathways.csunesco_project_request_validate({}, {'proposal': {'title': 'River'}})
+    assert {'keywords', 'organization_id', 'water_data_type', 'countries'} <= result['errors'].keys()
+    monkeypatch.setattr(pathways.auth, 'can_propose_project', lambda ctx: False)
+    with pytest.raises(tk.NotAuthorized):
+        pathways.csunesco_project_request_options({}, {})
+    with pytest.raises(tk.NotAuthorized):
+        pathways.csunesco_project_request_editors({}, {'q': 'ana'})
+
+
+def test_toolbox_pending_organization(monkeypatch, form_context):
+    from ckanext.csunesco.logic import pathways, registration_profile
+    pending = SimpleNamespace(org_id=None, org_name_requested='New NGO')
+    monkeypatch.setattr(pathways, '_proposal_author', lambda ctx, data: (form_context, object()))
+    monkeypatch.setattr(registration_profile, 'pending_manager', lambda user: pending)
+    assert pathways.csunesco_project_request_options({}, {}) == {
+        'requested_organization': 'New NGO', 'organizations': []}
+    fields = {'proposal': {'title': 'River', 'organization_id': 'other'}}
+    assert 'organization_id' in pathways.csunesco_project_request_validate({}, fields)['errors']
+
+
+def test_full_toolbox_form_is_valid_with_json_lists(monkeypatch, form_context):
+    from ckanext.csunesco.logic import pathways, registration_profile
+    form_context['model'] = model
+    monkeypatch.setattr(pathways, '_proposal_author', lambda ctx, data: (form_context, object()))
+    monkeypatch.setattr(registration_profile, 'pending_manager', lambda user: None)
+    body = dict(title='River', slug='river-survey', short_description='Community sampling',
+        initiative='', external_initiative_name='', countries=['chile'], keywords=['water', 'local'],
+        water_type=['River'], water_data_type=['Physical water quality'], geographic_extent='National',
+        participation_mode='limited', allowed_participants=['lucia', 'marcos'], activity_status=['Active'],
+        data_access='public', lead_partner_type='University', organization_id='org', lead_organisation='Water Lab',
+        image_url='', heading_image_url='', heading_focal_x=50, heading_focal_y=50)
+    assert pathways.csunesco_project_request_validate({}, {'proposal': body}) == {'errors': {}}
+    monkeypatch.setattr(registration_profile, 'pending_manager',
+                        lambda user: SimpleNamespace(org_id=None, org_name_requested='Water Lab'))
+    del body['organization_id']
+    assert pathways.csunesco_project_request_validate({}, {'proposal': body}) == {'errors': {}}
